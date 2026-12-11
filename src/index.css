@@ -45,22 +45,22 @@ p {
 
 .scroll-container {
   position: relative;
-  min-height: 100vh;
-}
-
-.sticky-wrapper {
-  position: sticky;
-  top: 0;
   height: 100vh;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  overflow: hidden;
 }
 
 .carousel-scroller-viewport {
   width: 100%;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  outline: none;
+}
+
+.carousel-scroller-viewport::-webkit-scrollbar {
+  display: none;
 }
 
 .carousel-track {
@@ -70,7 +70,6 @@ p {
   padding: 0 calc(50% - 200px);
   /* Keeps cards centered */
   box-sizing: border-box;
-  will-change: transform;
 }
 
 .carousel-item {

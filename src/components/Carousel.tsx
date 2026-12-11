@@ -10,83 +10,69 @@ interface CarouselProps {
 // either side of the "active" lap — this is what makes the scroll
 // reset below imperceptible.
 const COPIES = 3;
-const LAPS_PER_VIEWPORT = 2;
-
-const normalizeProgress = (progress: number) => ((progress % 1) + 1) % 1;
 
 export const Carousel: React.FC<CarouselProps> = ({ items }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef(0);
 
-  // Spread the strips of items across the carousel.
   const carouselItems = useMemo(() => {
     if (items.length === 0) return items;
     return Array.from({ length: COPIES }, () => items).flat();
   }, [items]);
 
   useEffect(() => {
-    const container = containerRef.current;
+    const viewport = viewportRef.current;
     const track = trackRef.current;
-    if (!container || !track || items.length === 0) return;
+    if (!viewport || !track || items.length === 0) return;
 
-    const animations = new Map<Element, Animation>();
     const entries = track.querySelectorAll('.carousel-item');
-    const viewport = track.parentElement;
+    if (entries.length === 0) return;
 
-    if (!viewport || entries.length === 0) return;
+    let copyWidth = 0;
+    let wrapping = false;
 
-    entries.forEach((entry) => {
-      const animation = entry.animate(
-          [
-            { scale: '0.9', opacity: '0.5' },
-            { scale: '1.06', opacity: '1', offset: 0.5 },
-            { scale: '0.9', opacity: '0.5' },
-          ],
-          { duration: 1, fill: 'both' }
-      );
-      animation.pause();
-      animations.set(entry, animation);
-    });
-
-    const render = () => {
+    const measure = () => {
       const itemWidth = entries[0].getBoundingClientRect().width;
       const gap = parseFloat(getComputedStyle(track).gap) || 0;
-      const copyWidth = items.length * (itemWidth + gap);
-
-      // The middle copy is the "active" lap. translateStart skips the
-      // leading copy entirely; loopDistance is exactly one copy's width.
-
-      const translate = copyWidth + progressRef.current * copyWidth;
-      track.style.transform = `translate3d(${-translate}px, 0, 0)`;
-
-      entries.forEach((entry) => {
-        const animation = animations.get(entry);
-        if (!animation) return;
-
-        const entryRect = entry.getBoundingClientRect();
-        const entryCenter = entryRect.left + entryRect.width / 2;
-        const cardProgress = entryCenter / window.innerWidth;
-        animation.currentTime = Math.max(0, Math.min(1, cardProgress));
-      });
+      copyWidth = items.length * (itemWidth + gap);
     };
 
-    const advance = (deltaY: number) => {
-      // Keep the position virtual. Unlike document scroll, this value can
-      // cross either boundary, so both directions wrap at the same instant.
-      const pixelsPerLap = Math.max(window.innerHeight * LAPS_PER_VIEWPORT, 1);
-      progressRef.current = normalizeProgress(progressRef.current + deltaY / pixelsPerLap);
-      render();
+    const settleToMiddleCopy = () => {
+      measure();
+      if (copyWidth <= 0) return;
+      wrapping = true;
+      viewport.scrollLeft = copyWidth;
+      wrapping = false;
+    };
+
+    const wrapIfNeeded = () => {
+      if (wrapping || copyWidth <= 0) return;
+      const { scrollLeft } = viewport;
+      if (scrollLeft < copyWidth * 0.5) {
+        wrapping = true;
+        viewport.scrollLeft = scrollLeft + copyWidth;
+        wrapping = false;
+      } else if (scrollLeft > copyWidth * 1.5) {
+        wrapping = true;
+        viewport.scrollLeft = scrollLeft - copyWidth;
+        wrapping = false;
+      }
+    };
+
+    const advance = (delta: number) => {
+      viewport.scrollLeft += delta;
+      wrapIfNeeded();
     };
 
     const handleWheel = (event: WheelEvent) => {
       if (event.deltaY === 0) return;
       event.preventDefault();
-      const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? event.deltaY * 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? event.deltaY * window.innerHeight
-          : event.deltaY;
+      const delta =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? event.deltaY * 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? event.deltaY * window.innerHeight
+            : event.deltaY;
       advance(delta);
     };
 
@@ -105,37 +91,77 @@ export const Carousel: React.FC<CarouselProps> = ({ items }) => {
       touchY = null;
     };
 
-    container.addEventListener('wheel', handleWheel, { passive: false });
-    container.addEventListener('touchstart', handleTouchStart, { passive: true });
-    container.addEventListener('touchmove', handleTouchMove, { passive: false });
-    container.addEventListener('touchend', handleTouchEnd);
-    window.addEventListener('resize', render);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const step = Math.max(copyWidth / (items.length * 2), 1);
+      switch (event.key) {
+        case 'ArrowDown':
+        case 'ArrowRight':
+          event.preventDefault();
+          advance(step);
+          break;
+        case 'ArrowUp':
+        case 'ArrowLeft':
+          event.preventDefault();
+          advance(-step);
+          break;
+        default:
+          break;
+      }
+    };
 
-    render();
+    const handleScroll = () => {
+      wrapIfNeeded();
+    };
+
+    const handleResize = () => {
+      const progress =
+        copyWidth > 0 ? (viewport.scrollLeft - copyWidth) / copyWidth : 0;
+      measure();
+      if (copyWidth <= 0) return;
+      wrapping = true;
+      viewport.scrollLeft = copyWidth + progress * copyWidth;
+      wrapping = false;
+      wrapIfNeeded();
+    };
+
+    settleToMiddleCopy();
+
+    viewport.addEventListener('wheel', handleWheel, { passive: false });
+    viewport.addEventListener('touchstart', handleTouchStart, { passive: true });
+    viewport.addEventListener('touchmove', handleTouchMove, { passive: false });
+    viewport.addEventListener('touchend', handleTouchEnd);
+    viewport.addEventListener('scroll', handleScroll, { passive: true });
+    viewport.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
 
     return () => {
-      container.removeEventListener('wheel', handleWheel);
-      container.removeEventListener('touchstart', handleTouchStart);
-      container.removeEventListener('touchmove', handleTouchMove);
-      container.removeEventListener('touchend', handleTouchEnd);
-      window.removeEventListener('resize', render);
-      animations.forEach((animation) => animation.cancel());
+      viewport.removeEventListener('wheel', handleWheel);
+      viewport.removeEventListener('touchstart', handleTouchStart);
+      viewport.removeEventListener('touchmove', handleTouchMove);
+      viewport.removeEventListener('touchend', handleTouchEnd);
+      viewport.removeEventListener('scroll', handleScroll);
+      viewport.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
     };
   }, [items]);
 
   return (
-      <div className="scroll-container" ref={containerRef}>
-        <div className="sticky-wrapper">
-          <div className="carousel-scroller-viewport">
-            <div className="carousel-track" ref={trackRef}>
-              {carouselItems.map((item, index) => (
-                  <div className="carousel-item" key={`carousel-item-${index}`}>
-                    <Card {...item} />
-                  </div>
-              ))}
+    <div className="scroll-container">
+      <div
+        className="carousel-scroller-viewport"
+        ref={viewportRef}
+        tabIndex={0}
+        role="region"
+        aria-label="Image carousel"
+      >
+        <div className="carousel-track" ref={trackRef}>
+          {carouselItems.map((item, index) => (
+            <div className="carousel-item" key={`carousel-item-${index}`}>
+              <Card {...item} />
             </div>
-          </div>
+          ))}
         </div>
       </div>
+    </div>
   );
 };

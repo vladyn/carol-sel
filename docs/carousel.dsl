@@ -33,19 +33,19 @@ carousel InfiniteScroll {
     gap measured
     copy-width = cards.count * (item-width + gap)
     start-offset = copy-width
-    loop-distance = copy-width
   }
 
   state {
-    progress: Fraction = 0
+    scroll-left: Pixel = start-offset
     touch-origin-y: Pixel? = none
+    wrapping: Boolean = false
   }
 
   input {
     wheel delta-y {
       ignore when delta-y == 0
       prevent-default
-      advance normalize(delta-y)
+      advance delta-y
     }
 
     touch-start y { touch-origin-y = y }
@@ -55,50 +55,66 @@ carousel InfiniteScroll {
       touch-origin-y = y
     }
     touch-end { touch-origin-y = none }
+
+    key ArrowDown | ArrowRight {
+      prevent-default
+      advance max(copy-width / (cards.count * 2), 1)
+    }
+    key ArrowUp | ArrowLeft {
+      prevent-default
+      advance -max(copy-width / (cards.count * 2), 1)
+    }
   }
 
   motion {
-    pixels-per-lap = max(viewport.height * 2, 1)
-    advance delta = progress = modulo(progress + delta / pixels-per-lap, 1)
-    modulo value, base = ((value % base) + base) % base
-
-    translate-x = -(start-offset + progress * loop-distance)
-    render track at translate-x
+    advance delta = scroll-left = scroll-left + delta; wrap-if-needed
+    wrap-if-needed when not wrapping {
+      if scroll-left < copy-width * 0.5 {
+        wrapping = true
+        scroll-left = scroll-left + copy-width
+        wrapping = false
+      }
+      if scroll-left > copy-width * 1.5 {
+        wrapping = true
+        scroll-left = scroll-left - copy-width
+        wrapping = false
+      }
+    }
   }
 
   focus-animation each card {
-    source card.center-x / viewport.width
-    current-time = clamp(source, 0, 1)
+    source CSS view-timeline inline on scrollport
+    animation carousel-scale auto linear both
     keyframes {
-      0.0 { scale 0.90; opacity 0.50 }
-      0.5 { scale 1.06; opacity 1.00 }
-      1.0 { scale 0.90; opacity 0.50 }
+      0.0 { scale 0.90; opacity 0.55 }
+      0.5 { scale 1.06; opacity 1.00; translate-y -15px }
+      1.0 { scale 0.90; opacity 0.55 }
     }
   }
 
   lifecycle {
     mount when cards.count > 0 {
-      create paused focus-animation for each rendered card
-      listen wheel non-passive
-      listen touch-start passive
-      listen touch-move non-passive
-      listen touch-end
-      listen window.resize => render
-      render
+      measure copy-width
+      scroll-left = start-offset
+      listen wheel non-passive on viewport
+      listen touch-start passive on viewport
+      listen touch-move non-passive on viewport
+      listen touch-end on viewport
+      listen scroll passive on viewport => wrap-if-needed
+      listen keydown on viewport
+      listen window.resize => remeasure and restore relative progress
     }
 
     mount when cards.count == 0 { render no carousel items }
 
     unmount {
       remove all input and resize listeners
-      cancel all focus-animations
     }
   }
 
   invariants {
     rendered-card-count = cards.count * 3 when cards.count > 0
     rendered-card-count = 0 when cards.count == 0
-    0 <= progress < 1
     forward and reverse input both wrap without document scrolling
     every image alternative-text = card.title
     every image loading = lazy
