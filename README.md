@@ -1,6 +1,6 @@
 # Infinite Scroll Carousel
 
-A horizontal card carousel driven entirely by vertical page scroll. As you scroll down the page, the carousel section pins in place and cards slide through; reaching either end silently wraps back around, so the motion loops infinitely in both directions without ever feeling like it stopped.
+A horizontal card carousel driven by vertical input (mouse wheel, trackpad, or touch). Cards live in a real horizontal scroll container; reaching either end of a lap silently jumps by one copy width so the motion loops infinitely in both directions. Per-card scale and opacity come from CSS scroll-driven animations on the viewport.
 
 ## Live Demo
 
@@ -8,9 +8,9 @@ A horizontal card carousel driven entirely by vertical page scroll. As you scrol
 
 ## Features
 
-- Scroll-only interaction — no buttons, dots, or autoplay; the carousel advances purely from the user's vertical scroll (mouse wheel, trackpad, or touch)
-- Seamless infinite loop in both directions via duplicated item copies and imperceptible scroll-position resets
-- Per-card scale/opacity animation driven by the Web Animations API, scrubbed in sync with scroll position
+- Scroll-only interaction — no buttons, dots, or autoplay; the carousel advances from vertical wheel/touch (and arrow keys)
+- Seamless infinite loop in both directions via duplicated item copies and imperceptible `scrollLeft` resets
+- Per-card scale/opacity via CSS `view-timeline` / `animation-timeline` on the horizontal scrollport
 - Built with React + TypeScript
 
 ## Getting Started
